@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The agent is reached two ways: through your Cloudflare Tunnel (https, the tunnel's TLS) and on your own network on plain http
+     (http://192.168.x.x:8095) - every request is signed with this phone's Keystore key and no body holds a secret; the screens say when an
+     address is plain http. Only the system's certificate authorities are trusted for https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+</network-security-config>

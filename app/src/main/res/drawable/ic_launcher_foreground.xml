@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hallow NAS' icon: a small NAS box in the Hallow orange, three drive bays with their lights, on a lilac shelf line - drawn inside the
+     adaptive icon's 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M36,30h36a6,6 0,0 1,6 6v34a6,6 0,0 1,-6 6h-36a6,6 0,0 1,-6 -6v-34a6,6 0,0 1,6 -6z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="30" android:startY="30" android:endX="78" android:endY="76">
+                <item android:offset="0" android:color="#FFF59A50" />
+                <item android:offset="1" android:color="#FFE0601A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#211B2A" android:pathData="M37,37h34v8h-34z M37,49h34v8h-34z M37,61h34v8h-34z" />
+    <path android:fillColor="#FF6ED28C" android:pathData="M63,39.5h5v3h-5z M63,51.5h5v3h-5z" />
+    <path android:fillColor="#FFF0BE5A" android:pathData="M63,63.5h5v3h-5z" />
+    <path android:fillColor="#FFB79CF0" android:pathData="M28,80h52v3h-52z" />
+</vector>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hallow NAS for Android: your NAS's health and its containers, from the Hallow NAS agent on your NAS only (on your own network, or
+     through your Cloudflare Tunnel). Paired with a one-time code; every request signed with a key that never leaves this phone's Keystore.
+     No Google Play services, no Firebase, no analytics. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- "NAS alerts": a volume nearly full, a drive warning, a container down, a backup overdue -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- unlock with fingerprint / face / the phone's PIN -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Only Hallow Hub (or an app signed with this app's own key) may read the one-line status below. knownSigner needs Android 12+;
+         knownCerts holds the SHA-256 of Hallow Hub's signing certificate (res/values/hub.xml). -->
+    <permission
+        android:name="com.hallow.nas.permission.HUB_STATUS"
+        android:protectionLevel="signature|knownSigner"
+        android:knownCerts="@array/hallow_hub_certs" />
+
+    <application
+        android:name=".NasApp"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.HallowNAS"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/no_backup"
+        android:networkSecurityConfig="@xml/network"
+        android:supportsRtl="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Hallow Hub's status - one row in plain words (never a container, a drive or an address), read only, from what's already on the phone -->
+        <provider
+            android:name=".HubStatusProvider"
+            android:authorities="com.hallow.nas.hubstatus"
+            android:exported="true"
+            android:readPermission="com.hallow.nas.permission.HUB_STATUS"
+            android:writePermission="com.hallow.nas.permission.HUB_STATUS"
+            android:grantUriPermissions="false" />
+    </application>
+</manifest>

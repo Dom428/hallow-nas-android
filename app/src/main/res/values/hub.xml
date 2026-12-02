@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The apps allowed to read Hallow Hub's status (permission HUB_STATUS, knownSigner): the SHA-256 of Hallow Hub's signing certificate,
+     as 64 hex digits without colons (Android compares it, upper-cased, with the digest of the reading app's certificate). -->
+<resources>
+    <string-array name="hallow_hub_certs" translatable="false">
+        <item>400D71F574403E0C4EA48D0373A4EBFBA2BA622A20F1737C999D48DBE35C0D00</item>
+    </string-array>
+</resources>

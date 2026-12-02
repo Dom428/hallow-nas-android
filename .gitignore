@@ -1,0 +1,17 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.jks
+*.keystore
+*password*.txt
+signing.properties
+.idea/
+*.iml
+captures/
+.kotlin/
+*private*.pem
+# Paparazzi's own output (the snapshots are copied to a review folder outside the repo)
+app/src/test/snapshots/
+# the signed APK (built here; Hallow Hub gets it through Hallow Remote's phone app catalog; never committed)
+package/*.apk
