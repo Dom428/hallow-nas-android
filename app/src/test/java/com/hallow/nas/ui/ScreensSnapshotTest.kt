@@ -42,7 +42,7 @@ object Samples {
         drives = status.drives.map { it.copy(health = "ok") }, volumes = status.volumes.map { it.copy(usedBytes = it.totalBytes * 6 / 10) })
     fun main(s: Status? = status, link: String = "connected") = Main(s, link, NOW - 2 * 60_000, NOW, "nas.example.com")
     const val LOGS = "2025-12-01T23:41:02Z [info] media-server 4.9.1 starting\n2025-12-01T23:41:03Z [info] library: 12,431 items\n2025-12-01T23:41:03Z [info] listening on 0.0.0.0:8096\n" +
-        "2025-12-01T23:52:17Z [warn] transcode: hardware acceleration not available, using software\n2025-12-01T23:58:40Z [info] api key ******** accepted from 192.168.1.31"
+        "2025-12-01T23:52:17Z [warn] transcode: hardware acceleration not available, using software\n2025-12-01T23:58:40Z [info] api key ******** accepted from 192.0.2.31"
 }
 
 @RunWith(Parameterized::class)

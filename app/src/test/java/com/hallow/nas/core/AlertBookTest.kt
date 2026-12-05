@@ -57,7 +57,7 @@ class AlertBookTest {
     @Test fun wordsNeverNameAnything() {
         val kinds = listOf("volume" to "warning", "drive" to "warning", "drive" to "critical", "container" to "warning", "service" to "critical", "backup" to "warning", "update" to "info", "something-new" to "warning", "x" to "info")
         val words = kinds.map { (k, l) -> AlertBook.words(a("id", l, k, text = "secret-container /volume1/docker/secret.env sda Made Up HDD volume1")) }
-        assertEquals(listOf("A storage volume is over 90% full", "A drive needs attention", "A drive is failing - check it soon", "A container stopped or is unhealthy",
+        assertEquals(listOf("A storage volume is nearly full", "A drive needs attention", "A drive is failing - check it soon", "A container stopped or is unhealthy",
             "A Hallow service is down", "A backup is overdue", "An update is available for a container", "Your NAS needs attention", "Something new on your NAS"), words)
         for (w in words) {
             for (bad in listOf("secret", "/", "\\", ".env", "sda", "volume1", "HDD")) assertFalse("$w has $bad", w.contains(bad))

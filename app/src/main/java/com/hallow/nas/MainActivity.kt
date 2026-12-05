@@ -1,6 +1,8 @@
 // Hallow NAS for Android - the one activity: locked until you unlock with your fingerprint, face or the phone's screen lock (nothing is
 // shown before that, FLAG_SECURE keeps it out of screenshots and the recent-apps preview), then pairing or the five tabs and a container's
 // details. While it's open and unlocked a long-poll on /api/events brings new alerts at once.
+// 1.1 (agent 1.1): Graphs, Storage (trends and the warning threshold), the alerts centre (acknowledge, mute) and a container's live log
+// (polled every 4 s only while that screen is shown and the app is in front) - MainActivity11.kt.
 package com.hallow.nas
 
 import android.content.Intent
@@ -30,6 +32,13 @@ import com.hallow.nas.core.Pairing
 import com.hallow.nas.core.Refused
 import com.hallow.nas.core.Status
 import com.hallow.nas.ui.Ask
+import com.hallow.nas.ui.AlertsCentreScreen
+import com.hallow.nas.ui.CentreView
+import com.hallow.nas.ui.Choice
+import com.hallow.nas.ui.ChoiceSheet
+import com.hallow.nas.ui.GraphsView
+import com.hallow.nas.ui.LogView
+import com.hallow.nas.ui.StorageView
 import com.hallow.nas.ui.AlertsScreen
 import com.hallow.nas.ui.BackupsScreen
 import com.hallow.nas.ui.ContainerScreen
@@ -54,18 +63,26 @@ import java.net.URI
 import kotlin.concurrent.thread
 
 class MainActivity : FragmentActivity() {
-    private enum class Screen { LOCK, PAIR, MAIN, DETAIL }
+    internal enum class Screen { LOCK, PAIR, MAIN, DETAIL, GRAPHS, STORAGE, LOGS }
 
-    private val settings by lazy { Stores.settings(this) }
-    private var screen by mutableStateOf(Screen.LOCK)
-    private var tab by mutableStateOf("overview")
-    private var status by mutableStateOf<Status?>(null)
-    private var link by mutableStateOf("trying")
+    internal val settings by lazy { Stores.settings(this) }
+    internal var screen by mutableStateOf(Screen.LOCK)
+    internal var tab by mutableStateOf("overview")
+    internal var status by mutableStateOf<Status?>(null)
+    internal var link by mutableStateOf("trying")
     private var tick by mutableStateOf(0)
     private var pair by mutableStateOf(PairForm())
-    private var detail by mutableStateOf<Detail?>(null)
-    private var ask by mutableStateOf<Ask?>(null)
-    private var toast by mutableStateOf<String?>(null)
+    internal var detail by mutableStateOf<Detail?>(null)
+    internal var ask by mutableStateOf<Ask?>(null)
+    internal var toast by mutableStateOf<String?>(null)
+    // 1.1
+    internal var graphs by mutableStateOf(GraphsView())
+    internal var storage by mutableStateOf(StorageView())
+    internal var centre by mutableStateOf(CentreView())
+    internal var logs by mutableStateOf<LogView?>(null)
+    internal var choice by mutableStateOf<Choice?>(null)
+    internal var centreAt = 0L
+    @Volatile internal var logsDue = 0L
     private var lockError by mutableStateOf<String?>(null)
     private var home by mutableStateOf("")
     private var tunnel by mutableStateOf("")
@@ -81,16 +98,17 @@ class MainActivity : FragmentActivity() {
         Nas.onChange = { runOnUiThread { fromSettings() } }
         setContent { HallowTheme(isSystemInDarkTheme()) { Root { Ui() } } }
         lifecycleScope.launchWhenStartedCompat()
+        lifecycleScope.launchLogTail(this)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra("tab")?.let { tab = it; if (screen == Screen.DETAIL) screen = Screen.MAIN }
+        intent.getStringExtra("tab")?.let { tab = it; if (screen != Screen.LOCK && screen != Screen.PAIR) { screen = Screen.MAIN; logs = null; choice = null }; if (it == "alerts") loadCentre() }
     }
 
     override fun onStart() {
         super.onStart()
-        if (!Session.unlocked) { screen = Screen.LOCK; detail = null; ask = null; unlock() }
+        if (!Session.unlocked) { screen = Screen.LOCK; detail = null; ask = null; logs = null; choice = null; unlock() }
         else if (screen == Screen.LOCK) afterUnlock()
     }
 
@@ -108,27 +126,32 @@ class MainActivity : FragmentActivity() {
                 if (again) BackHandler { screen = Screen.MAIN }
                 PairScreen(pair, { pair = it }, { doPair() }, onCancel = if (again) ({ screen = Screen.MAIN }) else null)
             }
+            Screen.GRAPHS, Screen.STORAGE, Screen.LOGS -> Ui11(Main(status, link, settings.lastOk, now, serverLabel()), now)
             Screen.MAIN, Screen.DETAIL -> {
                 val m = Main(status, link, settings.lastOk, now, serverLabel())
                 val d = detail
                 if (screen == Screen.DETAIL && d != null) {
                     BackHandler { screen = Screen.MAIN; detail = null }
                     Shell(tab, m.server, link, { }, toast, nav = false, title = d.name, onBack = { screen = Screen.MAIN; detail = null }, ask = ask, onAskDone = { ask = null }) {
-                        ContainerScreen(d.copy(container = status?.containers?.firstOrNull { it.name == d.name } ?: d.container, readOnly = status?.actions == false), now, { askAction(d.name, it) }, { loadLogs(d.name) })
+                        ContainerScreen(d.copy(container = status?.containers?.firstOrNull { it.name == d.name } ?: d.container, readOnly = status?.actions == false), now, { askAction(d.name, it) }, { loadLogs(d.name) },
+                            onLive = if (status?.can("logs-since") == true) ({ openLogs(d.name) }) else null)
                     }
                 } else {
                     if (tab != "overview") BackHandler { tab = "overview" }
-                    Shell(tab, m.server, link, { tab = it; if (it != "settings") addrError = null }, toast, badge = status?.attention?.size ?: 0, ask = ask, onAskDone = { ask = null }) {
+                    Shell(tab, m.server, link, { tab = it; if (it != "settings") addrError = null; if (it == "alerts") loadCentre() }, toast, badge = status?.attention?.size ?: 0, ask = ask, onAskDone = { ask = null },
+                        overlay = choice?.let { c -> { ChoiceSheet(c) { choice = null } } }) {
                         when (tab) {
                             "containers" -> ContainersScreen(m, { openDetail(it) }, { refresh() })
-                            "alerts" -> AlertsScreen(m, settings.notify, !Notices.canPost(this), { refresh() }, { allowNotifications() })
+                            "alerts" -> if (status?.can("alerts-centre") == true) AlertsCentreScreen(m, centre.copy(reach = settings.reach), settings.notify, !Notices.canPost(this),
+                                    onRetry = { refresh(); loadCentre() }, onSettings = { allowNotifications() }, onAlert = { alertChoice(it) }, onAckAll = { askAckAll() }, onUnmute = { unmute(it.target) })
+                                else AlertsScreen(m, settings.notify, !Notices.canPost(this), { refresh() }, { allowNotifications() }, old = status?.needsAgentUpdate == true, reach = settings.reach)
                             "backups" -> BackupsScreen(m) { refresh() }
                             "settings" -> SettingsScreen(SettingsView(home, tunnel, answered(), settings.deviceName ?: "", settings.pairedAt, settings.notify, settings.notifyInfo,
                                 !Notices.canPost(this), BuildConfig.VERSION_NAME, now, addrError),
                                 onHome = { home = it; addrError = null }, onTunnel = { tunnel = it; addrError = null }, onSave = { saveAddresses() },
                                 onNotify = { settings.notify = it; if (it) allowNotifications(); tick++ }, onNotifyInfo = { settings.notifyInfo = it; tick++ },
                                 onAllow = { allowNotifications() }, onRepair = { startRepair() }, onForget = { askForget() })
-                            else -> OverviewScreen(m, { refresh() }, { startRepair() }, { tab = "alerts" })
+                            else -> OverviewScreen(m, { refresh() }, { startRepair() }, { tab = "alerts"; loadCentre() }, onStorage = { openStorage() }, onGraphs = { openGraphs() })
                         }
                     }
                 }
@@ -136,7 +159,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun serverLabel(): String = try { settings.addresses().firstOrNull()?.let { URI(it).host } ?: "" } catch (e: Exception) { "" }
+    internal fun serverLabel(): String = try { settings.addresses().firstOrNull()?.let { URI(it).host } ?: "" } catch (e: Exception) { "" }
     private fun answered(): String? = settings.preferred?.let { if (it == settings.home) "home" else if (it == settings.tunnel) "tunnel" else null }
 
     // ------------------------------------------------------------------ unlock
@@ -171,9 +194,11 @@ class MainActivity : FragmentActivity() {
         status = settings.status() ?: status
         link = when (settings.problem) { "unpaired" -> "unpaired"; "unreachable" -> "offline"; else -> if (settings.lastOk != null) "connected" else "trying" }
         tick++
+        // the alerts centre follows the status while it's shown
+        if (screen == Screen.MAIN && tab == "alerts" && System.currentTimeMillis() - centreAt > 20_000) loadCentre()
     }
 
-    private fun refresh() { if (link == "offline") link = "trying"; thread { Nas.refresh(applicationContext, quiet = true) } }
+    internal fun refresh() { if (link == "offline") link = "trying"; thread { Nas.refresh(applicationContext, quiet = true) } }
 
     // ------------------------------------------------------------------ the long-poll, while open and unlocked
     private fun androidx.lifecycle.LifecycleCoroutineScope.launchWhenStartedCompat() = launch {
@@ -259,37 +284,40 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun askAction(name: String, action: String) {
+    internal fun askAction(name: String, action: String) {
         ask = Ask(Actions.question(action, name), Actions.detail(action), Actions.label(action), danger = action == "stop" || action == "rollback") { runAction(name, action) }
     }
 
     private fun runAction(name: String, action: String) {
         detail = detail?.copy(busy = action, message = null, refused = false)
         thread {
-            val (msg, refused) = try {
-                val r = Nas.client(applicationContext)?.action(name, action) ?: throw java.io.IOException("Not paired")
-                val said = (r["message"] as? String)?.takeIf { it.isNotBlank() }
-                when (action) {
-                    "check-update" -> (said ?: when (r["updateAvailable"]) { true -> "An update is available"; false -> "Up to date"; else -> "Checked" }) to false
-                    else -> (said ?: when (action) { "restart" -> "Restarted"; "stop" -> "Stopped"; "start" -> "Started"; "update" -> "Updated - the old image is kept for a roll back"; "rollback" -> "Rolled back"; else -> "Done" }) to false
-                }
-            } catch (e: Refused) { (e.message ?: "Your NAS said no") to true }
-            catch (e: NotPaired) { "Your NAS doesn't know this phone any more - pair it again" to true }
-            catch (e: Exception) { "Can't reach your NAS - nothing was changed" to true }
+            val (msg, refused) = actionResult(name, action)
             runOnUiThread { if (detail?.name == name) detail = detail?.copy(busy = null, message = msg, refused = refused) }
             Nas.refresh(applicationContext, quiet = true)
         }
     }
 
+    /** runs a container action (on a worker thread) -> the words to show and whether it was refused */
+    internal fun actionResult(name: String, action: String): Pair<String, Boolean> = try {
+        val r = Nas.client(applicationContext)?.action(name, action) ?: throw java.io.IOException("Not paired")
+        val said = (r["message"] as? String)?.takeIf { it.isNotBlank() }
+        when (action) {
+            "check-update" -> (said ?: when (r["updateAvailable"]) { true -> "An update is available"; false -> "Up to date"; else -> "Checked" }) to false
+            else -> (said ?: when (action) { "restart" -> "Restarted"; "stop" -> "Stopped"; "start" -> "Started"; "update" -> "Updated - the old image is kept for a roll back"; "rollback" -> "Rolled back"; else -> "Done" }) to false
+        }
+    } catch (e: Refused) { (e.message ?: "Your NAS said no") to true }
+    catch (e: NotPaired) { "Your NAS doesn't know this phone any more - pair it again" to true }
+    catch (e: Exception) { "Can't reach your NAS - nothing was changed" to true }
+
     // ------------------------------------------------------------------ small things
-    private fun allowNotifications() {
+    internal fun allowNotifications() {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
             && shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS).not() && !askedOnce) { askedOnce = true; askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS); return }
         startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, packageName))
     }
     private var askedOnce = false
 
-    private fun show(text: String) {
+    internal fun show(text: String) {
         toast = text
         window.decorView.postDelayed({ if (toast == text) toast = null }, 2500)
     }

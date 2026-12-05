@@ -122,7 +122,7 @@ fun Headline(m: Main, onRetry: () -> Unit, onRepair: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OverviewScreen(m: Main, onRetry: () -> Unit = {}, onRepair: () -> Unit = {}, onAlerts: () -> Unit = {}) = Page {
+fun OverviewScreen(m: Main, onRetry: () -> Unit = {}, onRepair: () -> Unit = {}, onAlerts: () -> Unit = {}, onStorage: (() -> Unit)? = null, onGraphs: (() -> Unit)? = null) = Page {
     Headline(m, onRetry, onRepair)
     val s = m.status ?: return@Page
     if (s.attention.isNotEmpty()) Card {
@@ -143,8 +143,10 @@ fun OverviewScreen(m: Main, onRetry: () -> Unit = {}, onRepair: () -> Unit = {},
             Spacer(Modifier.height(6.dp))
             Bar(v.fraction.toFloat(), color = when { v.fraction >= 0.9 -> P.bad; v.fraction >= 0.8 -> P.warn; else -> P.accent })
             Spacer(Modifier.height(4.dp))
-            MutedText("${Math.round(v.fraction * 100)}% used · ${Format.bytes(v.totalBytes - v.usedBytes)} free", size = 11)
+            MutedText("${Math.round(v.fraction * 100)}% used · ${Format.bytes(v.totalBytes - v.usedBytes)} free" +
+                (v.fullAt?.takeIf { it > m.now }?.let { " · full around " + com.hallow.nas.core.Format11.day(it, m.now) } ?: ""), size = 11)
         }
+        if (onStorage != null) Ghost("Storage trends and warning", onStorage, icon = "chart-line", color = P.accentText)
     }
     if (s.drives.isNotEmpty()) {
         Section("Drives", icon = "hard-drive")
@@ -162,6 +164,7 @@ fun OverviewScreen(m: Main, onRetry: () -> Unit = {}, onRepair: () -> Unit = {},
         Stat("temperature-half", "Temperature", Format.temp(s.host.temp), null, Modifier.weight(1f))
         Stat("clock", "Up for", Format.uptime(s.host.uptimeSec), null, Modifier.weight(1f))
     }
+    if (onGraphs != null) SoftButton("Graphs: 24 hours, 7 days", onGraphs, Modifier.fillMaxWidth(), icon = "chart-line")
     Section("Hallow services", icon = "server")
     if (s.services.isEmpty()) Off("No Hallow services on this NAS")
     else Card {
@@ -221,7 +224,7 @@ data class Detail(val name: String, val container: Container?, val logs: String?
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ContainerScreen(d: Detail, now: Long, onAction: (String) -> Unit, onLogs: () -> Unit) = Page {
+fun ContainerScreen(d: Detail, now: Long, onAction: (String) -> Unit, onLogs: () -> Unit, onLive: (() -> Unit)? = null) = Page {
     val c = d.container
     if (c == null) { Off("Your NAS doesn't list this container any more"); return@Page }
     Card {
@@ -264,7 +267,12 @@ fun ContainerScreen(d: Detail, now: Long, onAction: (String) -> Unit, onLogs: ()
         }
     }
     Section("Logs", top = 8, icon = "file-lines")
-    Card {
+    if (onLive != null) Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MutedText("New lines as they come, search and copy (tokens and keys are masked by your NAS)", Modifier.weight(1f), size = 12)
+        }
+        SoftButton("Open the live log", onLive, Modifier.fillMaxWidth().padding(top = 8.dp), icon = "terminal")
+    } else Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MutedText("The last 200 lines (tokens and keys are masked by your NAS)", Modifier.weight(1f), size = 12)
             IconAction("arrows-rotate", "Load the logs again", onLogs)
@@ -282,9 +290,12 @@ fun ContainerScreen(d: Detail, now: Long, onAction: (String) -> Unit, onLogs: ()
 
 // ------------------------------------------------------------------ alerts
 @Composable
-fun AlertsScreen(m: Main, notifyOn: Boolean, notifyBlocked: Boolean, onRetry: () -> Unit = {}, onSettings: () -> Unit = {}) = Page {
+fun AlertsScreen(m: Main, notifyOn: Boolean, notifyBlocked: Boolean, onRetry: () -> Unit = {}, onSettings: () -> Unit = {},
+                 /** 1.1 with an agent 1.0: "update the agent", and this phone's own unreachable times */ old: Boolean = false, reach: com.hallow.nas.core.Reach? = null) = Page {
+    if (reach != null) LocalReachOpen(reach, m.now)
     val s = m.status
     if (s == null) { Headline(m, onRetry, {}); return@Page }
+    if (old) UpdateAgentCard()
     if (notifyBlocked && notifyOn) Card(alert = true) {
         Row(verticalAlignment = Alignment.CenterVertically) { FaIcon("bell-slash", P.warn, 15.dp); Spacer(Modifier.width(10.dp)); Body("Notifications are off for Hallow NAS in Android's settings", Modifier.weight(1f)) }
         Ghost("Allow notifications", onSettings, color = P.accentText)
@@ -296,6 +307,7 @@ fun AlertsScreen(m: Main, notifyOn: Boolean, notifyBlocked: Boolean, onRetry: ()
         if (need.isNotEmpty()) { Section("Needs a look", top = 4, icon = "triangle-exclamation"); Card { for (a in need) AlertRow(a, m.now) } }
         if (info.isNotEmpty()) { Section("For your information", top = 8, icon = "circle-info"); Card { for (a in info) AlertRow(a, m.now) } }
     }
+    if (reach != null) LocalReachHistory(reach, m.now)
     MutedText(if (notifyOn) "New alerts come as notifications (\"NAS alerts\") - checked about every 30 minutes, and at once while the app is open." else "Notifications are off (Settings).", size = 12)
 }
 

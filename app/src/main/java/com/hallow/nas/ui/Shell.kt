@@ -50,7 +50,8 @@ data class Ask(val title: String, val text: String, val yes: String, val danger:
 /** link: "connected" / "trying" / "offline" (the dot beside your NAS's name) */
 @Composable
 fun Shell(tab: String, server: String, link: String, onTab: (String) -> Unit, toast: String? = null, nav: Boolean = true, title: String? = null, onBack: (() -> Unit)? = null,
-          badge: Int = 0, ask: Ask? = null, onAskDone: () -> Unit = {}, right: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+          badge: Int = 0, ask: Ask? = null, onAskDone: () -> Unit = {}, right: (@Composable () -> Unit)? = null,
+          /** 1.1: a sheet over everything (ChoiceSheet) */ overlay: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 6.dp else 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -93,6 +94,7 @@ fun Shell(tab: String, server: String, link: String, onTab: (String) -> Unit, to
                 }
             }
         }
+        if (overlay != null) overlay()
         if (ask != null) AskSheet(ask, onAskDone)
     }
 }

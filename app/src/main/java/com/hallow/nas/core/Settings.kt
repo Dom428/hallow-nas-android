@@ -48,6 +48,15 @@ class Settings(private val kv: Kv) {
     /** the long-poll's position */
     var eventsSince: String? get() = kv.str("eventsSince"); set(v) = kv.put("eventsSince", v)
 
+    // 1.1
+    /** alerts that need you and nobody has acknowledged or muted (-1: an agent 1.0, which doesn't say) - Hallow Hub's "1 new alert" */
+    var newAlerts: Long get() = kv.long("newAlerts") ?: -1; set(v) = kv.put("newAlerts", v)
+    /** the soonest a volume would be full at its growth (agent 1.1) - Hallow Hub's "Full around 12 Mar" */
+    var fullSoonAt: Long? get() = kv.long("fullSoonAt"); set(v) = kv.put("fullSoonAt", v)
+    /** reaching the agent: failed check-ins in a row, the open outage and the local history (Reachability) */
+    var reachJson: String? get() = kv.str("reach"); set(v) = kv.put("reach", v)
+    var reach: Reach get() = Reach.parse(reachJson); set(v) { reachJson = v.toJson() }
+
     val paired: Boolean get() = deviceId != null && addresses().isNotEmpty()
 
     /** the addresses to try: the one that answered last first, then home, then tunnel */
@@ -66,6 +75,8 @@ class Settings(private val kv: Kv) {
     /** a fresh status from the agent */
     fun answered(text: String, s: Status, now: Long) {
         statusJson = text; lastOk = now; lastTry = now; problem = null; alertCount = s.attention.size.toLong()
+        newAlerts = if (s.can("alerts-centre")) s.attention.count { !it.ack && !it.muted }.toLong() else -1
+        fullSoonAt = s.volumes.mapNotNull { it.fullAt }.minOrNull()
     }
     fun failed(problem: String, now: Long) { lastTry = now; this.problem = problem }
 
@@ -74,6 +85,7 @@ class Settings(private val kv: Kv) {
         this.home = home; this.tunnel = tunnel; preferred = p.base
         deviceId = p.deviceId; keyAlias = alias; deviceName = name; pairedAt = now
         statusJson = null; lastOk = null; lastTry = null; problem = null; alertCount = 0; notifiedJson = null; eventsSince = null
+        newAlerts = -1; fullSoonAt = null; reachJson = null
     }
 
     /** forget: everything this phone knows about the NAS (the caller deletes the Keystore key too) */

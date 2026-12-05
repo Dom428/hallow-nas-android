@@ -1,4 +1,12 @@
-HALLOW NAS FOR ANDROID 1.0 - your NAS on your phone, from the Hallow NAS agent on the NAS itself
+HALLOW NAS FOR ANDROID 1.1 - your NAS on your phone, from the Hallow NAS agent on the NAS itself
+
+NEW IN 1.1 (needs the Hallow NAS agent 1.1 - update it from the Hallow NAS PC app, Phone access)
+- Graphs: CPU, memory and network, and each container's CPU and memory, over 24 hours or 7 days - with the low, average, high and latest in words.
+- Storage: how full each volume and shared folder is, the last 30 days, "Full around ..." and when it reaches the warning threshold - and the threshold itself (50-99%), changed after a confirm and shared with the PC app.
+- Alerts centre: open alerts and the last 7 days; acknowledge one or all, mute one alert or a whole kind for 1 hour, 1 day, 1 week or until you unmute it. Muted and acknowledged alerts don't notify.
+- "Can't reach your NAS": notified once after 2 failed checks or 30 minutes, cleared when your NAS answers again.
+- Live container log: new lines every few seconds while it is open, pause, search, copy (marked sensitive), Restart asked first.
+- With agent 1.0 everything from 1.0 still works, and the app tells you an agent update is available.
 
 NEW IN 1.0
 - Overview: storage, drives, CPU, memory, temperature, uptime and the Hallow services with their health and version.
@@ -8,12 +16,12 @@ NEW IN 1.0
 
 NEEDS
 - Android 9 or newer, with a screen lock
-- The Hallow NAS agent 1.0 on your NAS (Hallow NAS 1.1 on your PC installs it), reachable on your home network (port 8095) and/or
+- The Hallow NAS agent on your NAS (the Hallow NAS PC app installs and updates it; 1.1 for the new 1.1 screens), reachable on your home network (port 8095) and/or
   through your Cloudflare Tunnel (nas.<your domain>)
 
 HOW TO INSTALL
 1. Install it from Hallow Hub on the phone (Hallow Remote on your PC publishes it in Hub's app catalog), or copy
-   HallowNAS-1.0.apk onto the phone and open it.
+   HallowNAS-1.1.apk onto the phone and open it.
 2. Open Hallow NAS and unlock it.
 3. In Hallow NAS on your PC, open the phone access - it shows an 8-digit pairing code for 10 minutes (or read it in the agent's
    log: docker logs hallow-nas-agent).

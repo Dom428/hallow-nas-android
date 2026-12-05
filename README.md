@@ -4,6 +4,28 @@ Your NAS on your phone: its health, its Docker containers and their alerts, from
 (`C:\Users\<you>\HallowNAS\agent`, installed by Hallow NAS 1.1 on the PC). Kotlin / Jetpack Compose, the Hallow modern look,
 no Google Play services, no analytics.
 
+## What's new in 1.1
+The new screens need the Hallow NAS agent 1.1 (update it from the Hallow NAS PC app, *Phone access*). With agent 1.0 everything
+from 1.0 keeps working, and the app says the agent can be updated (an info alert on the phone, notified once only when info
+notifications are on).
+- **Graphs** (`/api/history`): CPU, memory and network in/out, and each container's CPU and memory, over 24 hours or 7 days. Drawn
+  with Compose Canvas in the theme's colours; a gap is a time the agent saw nothing; the second line is dashed (not colour only);
+  each graph says its low, average, high and latest value in words, under it and for TalkBack.
+- **Storage** (`/api/storage`): each volume and shared folder - used of total, a bar, the last 30 days, "Full around 12 Mar" /
+  "Not filling up" / "Not enough history yet", and "Warning at 90% around ...". The warning threshold (50-99%, whole numbers) is
+  changed with - / + and saved after a confirm (`PUT /api/settings`); the PC app and other phones share it.
+- **Alerts centre** (`/api/alerts?days=7`): what is open now (new / acknowledged / muted) and the last 7 days. Tap one to acknowledge
+  it, mute it or all alerts of its kind for 1 hour / 1 day / 1 week / until unmuted, or unmute; Acknowledge all asks first. Muted and
+  acknowledged alerts are never notified, on any phone. Still no FCM: the WorkManager check and the long-poll as in 1.0.
+- **"Can't reach your NAS"**: a local alert after 2 failed checks in a row or 30 minutes, notified once, cleared (and its
+  notification removed) when the agent answers again; the last 30 days of outages are kept on the phone and shown under Alerts.
+- **Live container log**: new lines every 4 seconds while the screen is open (`tail=200&timestamps=1&since=`), deduplicated and
+  capped at 2000 lines, follows the newest unless paused, search with a match count (any case), Copy marked sensitive on Android 13+,
+  Restart still asked first.
+- **Hallow Hub status**: "1 new alert" when the agent says so, and "Full around 12 Mar" when a volume will fill within 90 days.
+- The words in notifications and the Hub line still come only from an alert's kind (now also storage, backup, service updates and
+  the phone's own "agent" alerts).
+
 ## What's new in 1.0
 - **Pairing** with the agent's one-time 8-digit code. The phone makes an ECDSA P-256 key in the Android Keystore (StrongBox when
   there is one; never exportable) and sends only its public half. Every later request is signed:
@@ -41,7 +63,11 @@ stay in `%USERPROFILE%\Android\keys`, never in the repo. Copy `app\build\outputs
 - `AgentCrossTest` - the REAL agent (`server.js`) run with Node and the agent's own stand-ins (made-up /proc, /sys and Docker):
   pairing, status, logs, actions, a protected refusal, events, replay / clock / unknown-device refusals. Skipped without Node or the
   agent. `HALLOW_NAS_TEST_AGENT` / `HALLOW_NAS_TEST_NODE` point elsewhere.
+  Since 1.1 it also checks the agent's 1.1 API: history, storage and the threshold (a fraction refused), the alerts centre
+  (acknowledge, mute a kind, a muted alert raised while muted, acknowledge all, unmute, bad targets refused) and the log's `since`.
 - `AlertBookTest`, `HubStatusTest`, `HubStatusManifestTest`, `IconsTest`, `RegexSafetyTest`.
-- Paparazzi snapshots of every screen, dark and light, phone and small phone, and both at 1.3x text.
+- 1.1: `History11Test`, `Storage11Test`, `Alerts11Test`, `Reach11Test`, `Logs11Test`, `HubStatus11Test`.
+- Paparazzi snapshots of every screen, dark and light, phone and small phone, and both at 1.3x text (`Screens11SnapshotTest` and
+  `Tall11SnapshotTest` for the 1.1 screens).
 
 Icons: Font Awesome Free 7.3.1 by Fonticons, Inc. (CC BY 4.0) - `FontAwesome-LICENSE.txt`.

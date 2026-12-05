@@ -3,7 +3,9 @@
 package com.hallow.nas.core
 
 data class Host(val uptimeSec: Long?, val cpu: Double?, val mem: Double?, val temp: Double?)
-data class Volume(val name: String, val usedBytes: Long, val totalBytes: Long) {
+data class Volume(val name: String, val usedBytes: Long, val totalBytes: Long,
+                  /** agent 1.1: when it would be full at its growth over 30 days (null = not filling up / too little history), bytes a day */
+                  val fullAt: Long? = null, val growthBytesPerDay: Long? = null) {
     val fraction: Double get() = if (totalBytes > 0) usedBytes.toDouble() / totalBytes else 0.0
 }
 data class Drive(val name: String, val model: String?, val temp: Double?, val health: String)
@@ -17,14 +19,22 @@ data class Service(val id: String, val version: String?, val latest: String?, va
     val updateAvailable: Boolean get() = version != null && latest != null && latest != version
 }
 data class Backup(val kind: String, val lastWrite: Long?, val sizeBytes: Long?)
-data class Alert(val id: String, val level: String, val kind: String, val text: String, val since: Long?)
+data class Alert(val id: String, val level: String, val kind: String, val text: String, val since: Long?,
+                 /** agent 1.1: the occurrence (the id of the event that raised it), acknowledged (seen by someone), muted (never notified) */
+                 val key: Long? = null, val ack: Boolean = false, val muted: Boolean = false)
 
 data class Status(
     val agent: String, val version: String, val host: Host, val volumes: List<Volume>, val drives: List<Drive>, val containers: List<Container>,
     val services: List<Service>, val backups: List<Backup>, val alerts: List<Alert>,
     /** agent 1.0: false when its .env keeps it read-only (container actions are refused); null when it doesn't say */
     val actions: Boolean? = null,
+    /** agent 1.1: what it can do beyond 1.0 ("history", "storage", "alerts-centre", "logs-since") and the warning threshold (percent full) */
+    val features: List<String> = emptyList(), val fullPercent: Int? = null,
 ) {
+    fun can(feature: String) = feature in features
+    /** an agent 1.0 (no features): the phone offers its update instead of graphs, storage trends and the alerts centre */
+    val needsAgentUpdate: Boolean get() = features.isEmpty()
+
     /** alerts that need you (info, such as "an image update is available", doesn't count) */
     val attention: List<Alert> get() = alerts.filter { it.level != "info" }
 
@@ -36,7 +46,7 @@ data class Status(
             return Status(
                 m.str("agent") ?: "Hallow NAS agent", m.str("version") ?: "",
                 Host(h.num("uptime")?.toLong(), h.num("cpu"), h.num("mem"), h.num("temp")),
-                m.objs("volumes").map { Volume(it.str("name") ?: "", it.num("usedBytes")?.toLong() ?: 0, it.num("totalBytes")?.toLong() ?: 0) },
+                m.objs("volumes").map { Volume(it.str("name") ?: "", it.num("usedBytes")?.toLong() ?: 0, it.num("totalBytes")?.toLong() ?: 0, time(it["fullAt"]), it.num("growthBytesPerDay")?.toLong()) },
                 m.objs("drives").map { Drive(it.str("name") ?: "", it.str("model"), it.num("temp"), it.str("health") ?: "unknown") },
                 m.objs("containers").map { Container(it.str("name") ?: "", it.str("image") ?: "", it.str("state") ?: "unknown", it.str("health"), timeText(it["startedAt"]),
                     it.bool("hallow"), (it["updateAvailable"] as? Boolean), it.bool("protected"), it["canRollback"] as? Boolean) },
@@ -44,12 +54,14 @@ data class Status(
                 m.objs("backups").map { Backup(it.str("kind") ?: "", time(it["lastWrite"]), it.num("sizeBytes")?.toLong()) },
                 alerts(m.objs("alerts")),
                 m["actions"] as? Boolean,
+                m.list("features").filterIsInstance<String>(), m.int("fullPercent"),
             )
         }
 
         fun alerts(l: List<Map<String, Any?>>): List<Alert> = l.mapNotNull { a ->
             val id = a.str("id") ?: a.num("id")?.let { Json.write(it) } ?: return@mapNotNull null
-            Alert(id, a.str("level") ?: "warning", a.str("kind") ?: "", a.str("text") ?: "", time(a["since"]))
+            Alert(id, a.str("level") ?: "warning", a.str("kind") ?: "", a.str("text") ?: "", time(a["since"]),
+                a.num("key")?.toLong(), a.has("ack") && a["ack"] != false, a.bool("muted"))
         }
 
         /** a time as the agent sends it: unix ms, unix seconds or an ISO-8601 text -> unix ms */

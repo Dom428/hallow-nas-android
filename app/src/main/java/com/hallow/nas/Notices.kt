@@ -24,7 +24,7 @@ object Notices {
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(ALERTS, "NAS alerts", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "A volume nearly full, a drive warning, a container down, a Hallow service down, a backup overdue"
+            description = "A volume nearly full or filling up, a drive warning, a container down, a Hallow service down, a backup overdue, your NAS not answering"
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         })
     }
@@ -49,4 +49,6 @@ object Notices {
     }
 
     fun clear(ctx: Context) = NotificationManagerCompat.from(ctx).cancelAll()
+    /** 1.1: one alert's notification (the agent answers again) */
+    fun cancel(ctx: Context, alertId: String) = NotificationManagerCompat.from(ctx).cancel(("alert:" + alertId).hashCode())
 }
