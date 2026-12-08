@@ -3,6 +3,7 @@
 // details. While it's open and unlocked a long-poll on /api/events brings new alerts at once.
 // 1.1 (agent 1.1): Graphs, Storage (trends and the warning threshold), the alerts centre (acknowledge, mute) and a container's live log
 // (polled every 4 s only while that screen is shown and the app is in front) - MainActivity11.kt.
+// 1.2: the "update ready" popup from Hallow Hub (com/hallow/hubupdate/HubUpdate.kt), only on the unlocked main tabs - ui/Update12.kt.
 package com.hallow.nas
 
 import android.content.Intent
@@ -54,6 +55,11 @@ import com.hallow.nas.ui.Root
 import com.hallow.nas.ui.SettingsScreen
 import com.hallow.nas.ui.SettingsView
 import com.hallow.nas.ui.Shell
+import com.hallow.nas.ui.HubPopup
+import com.hallow.nas.ui.P
+import com.hallow.nas.ui.hubLook
+import com.hallow.hubupdate.HubUpdatePrompt
+import com.hallow.hubupdate.HubUpdates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -96,9 +102,13 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         intent?.getStringExtra("tab")?.let { tab = it }
         Nas.onChange = { runOnUiThread { fromSettings() } }
-        setContent { HallowTheme(isSystemInDarkTheme()) { Root { Ui() } } }
+        setContent { HallowTheme(isSystemInDarkTheme()) { Root {
+            Ui()
+            HubUpdatePrompt("Hallow NAS", hubLook(P), HubPopup.allowed(Session.unlocked, settings.paired, screen.name, tab, ask != null || choice != null))   // 1.2
+        } } }
         lifecycleScope.launchWhenStartedCompat()
         lifecycleScope.launchLogTail(this)
+        thread { HubUpdates.enabled(applicationContext) }   // 1.2: the Settings switch's value
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -147,10 +157,11 @@ class MainActivity : FragmentActivity() {
                                 else AlertsScreen(m, settings.notify, !Notices.canPost(this), { refresh() }, { allowNotifications() }, old = status?.needsAgentUpdate == true, reach = settings.reach)
                             "backups" -> BackupsScreen(m) { refresh() }
                             "settings" -> SettingsScreen(SettingsView(home, tunnel, answered(), settings.deviceName ?: "", settings.pairedAt, settings.notify, settings.notifyInfo,
-                                !Notices.canPost(this), BuildConfig.VERSION_NAME, now, addrError),
+                                !Notices.canPost(this), BuildConfig.VERSION_NAME, now, addrError, updatePopup = HubUpdates.notifyOn),
                                 onHome = { home = it; addrError = null }, onTunnel = { tunnel = it; addrError = null }, onSave = { saveAddresses() },
                                 onNotify = { settings.notify = it; if (it) allowNotifications(); tick++ }, onNotifyInfo = { settings.notifyInfo = it; tick++ },
-                                onAllow = { allowNotifications() }, onRepair = { startRepair() }, onForget = { askForget() })
+                                onAllow = { allowNotifications() }, onRepair = { startRepair() }, onForget = { askForget() },
+                                onUpdatePopup = { HubUpdates.setEnabled(this, it) })
                             else -> OverviewScreen(m, { refresh() }, { startRepair() }, { tab = "alerts"; loadCentre() }, onStorage = { openStorage() }, onGraphs = { openGraphs() })
                         }
                     }

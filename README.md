@@ -4,6 +4,17 @@ Your NAS on your phone: its health, its Docker containers and their alerts, from
 (`C:\Users\<you>\HallowNAS\agent`, installed by Hallow NAS 1.1 on the PC). Kotlin / Jetpack Compose, the Hallow modern look,
 no Google Play services, no analytics.
 
+## What's new in 1.2
+- **Tells you when an update is ready** (with Hallow Hub for Android 1.3): when your PC has a newer Hallow NAS, a calm sheet at the
+  bottom of the main tabs says "Hallow NAS 1.3 is ready" with its notes, **Update** (opens Hallow Hub on Hallow NAS and starts the
+  update - Android still asks when it needs to) and **Later** (24 hours; a newer version shows again). When this version is too old to
+  work with your PC apps it says so, and Later lasts an hour. It shows only on the unlocked Overview, Containers, Alerts and Backups tabs -
+  never over the lock screen, pairing, a container, Graphs, Storage, the live log, Settings or a question.
+- Settings > Updates > **Tell me when an update is ready** (on). Kept in its own small preferences file, so 1.1's settings load as before.
+- The app asks only Hallow Hub (`com.hallow.hub` signed with Hub's certificate, whose provider belongs to it) - through the shared
+  `com/hallow/hubupdate/HubUpdate.kt`, the same file in every Hallow phone app. No new permission. Without Hub, or with Hub 1.2 or
+  older, nothing shows. If Hub is gone when you tap Update, the sheet says to get it from the Hallow folder in your OneDrive.
+
 ## What's new in 1.1
 The new screens need the Hallow NAS agent 1.1 (update it from the Hallow NAS PC app, *Phone access*). With agent 1.0 everything
 from 1.0 keeps working, and the app says the agent can be updated (an info alert on the phone, notified once only when info

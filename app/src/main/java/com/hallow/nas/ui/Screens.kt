@@ -337,12 +337,14 @@ fun BackupsScreen(m: Main, onRetry: () -> Unit = {}) = Page {
 
 // ------------------------------------------------------------------ settings
 data class SettingsView(val home: String, val tunnel: String, val answered: String?, val deviceName: String, val pairedAt: Long?, val notify: Boolean, val notifyInfo: Boolean,
-                        val notifyBlocked: Boolean, val version: String, val now: Long, val error: String? = null)
+                        val notifyBlocked: Boolean, val version: String, val now: Long, val error: String? = null,
+                        /** 1.2: Tell me when an update is ready (Hallow Hub) */
+                        val updatePopup: Boolean = true)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(v: SettingsView, onHome: (String) -> Unit, onTunnel: (String) -> Unit, onSave: () -> Unit, onNotify: (Boolean) -> Unit, onNotifyInfo: (Boolean) -> Unit,
-                   onAllow: () -> Unit, onRepair: () -> Unit, onForget: () -> Unit) = Page {
+                   onAllow: () -> Unit, onRepair: () -> Unit, onForget: () -> Unit, onUpdatePopup: (Boolean) -> Unit = {}) = Page {
     Section("Addresses", top = 4, icon = "link")
     Card {
         Field(v.home, onHome, "Home address", keyboard = KeyboardType.Uri)
@@ -358,6 +360,8 @@ fun SettingsScreen(v: SettingsView, onHome: (String) -> Unit, onTunnel: (String)
         SwitchRow("Updates too", "When an image update is available", v.notifyInfo, icon = "download", enabled = v.notify) { onNotifyInfo(it) }
         if (v.notifyBlocked && v.notify) Row(verticalAlignment = Alignment.CenterVertically) { MutedText("Android has notifications off for this app", Modifier.weight(1f), color = P.warn); Ghost("Allow", onAllow, color = P.accentText) }
     }
+    Section("Updates", icon = "download")   // 1.2
+    Card { SwitchRow(com.hallow.hubupdate.HubUpdate.SETTING, com.hallow.hubupdate.HubUpdate.SETTING_DETAIL, v.updatePopup, icon = "download") { onUpdatePopup(it) } }
     Section("This phone", icon = "mobile-screen")
     Card {
         ListRow("key", v.deviceName.ifEmpty { "This phone" }, "Paired " + Format.ago(v.pairedAt, v.now) + " · its key stays in this phone's secure hardware")

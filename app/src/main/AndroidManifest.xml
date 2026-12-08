@@ -16,6 +16,11 @@
         android:protectionLevel="signature|knownSigner"
         android:knownCerts="@array/hallow_hub_certs" />
 
+    <!-- 1.2: the "update ready" popup asks Hallow Hub (only com.hallow.hub signed with Hub's certificate) for this app's newest version -->
+    <queries>
+        <package android:name="com.hallow.hub" />
+    </queries>
+
     <application
         android:name=".NasApp"
         android:label="@string/app_name"
