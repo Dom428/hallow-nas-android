@@ -4,6 +4,13 @@ Your NAS on your phone: its health, its Docker containers and their alerts, from
 (`C:\Users\<you>\HallowNAS\agent`, installed by Hallow NAS 1.1 on the PC). Kotlin / Jetpack Compose, the Hallow modern look,
 no Google Play services, no analytics.
 
+## What's new in 1.3
+- **Faster.** A **baseline profile** (`app/src/main/baseline-prof.txt`, through `androidx.profileinstaller`) lets Android compile the
+  app's code when it installs or updates it. The Graphs page works out its scales, words, line runs and the busiest-first order once
+  per answer from your NAS (`core/GraphsPage13.kt`) instead of on every redraw (sorting the containers worked each one's average out
+  again for every comparison); the saved status is parsed once per change. A made-up NAS with 40 containers over 24 hours
+  (`SpeedTest`, JVM): a redraw of the Graphs page 2.8 → 0.01 ms, reading the saved status (60 containers) 0.13-0.2 → 0.00 ms.
+
 ## What's new in 1.2
 - **Tells you when an update is ready** (with Hallow Hub for Android 1.3): when your PC has a newer Hallow NAS, a calm sheet at the
   bottom of the main tabs says "Hallow NAS 1.3 is ready" with its notes, **Update** (opens Hallow Hub on Hallow NAS and starts the

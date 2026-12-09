@@ -70,7 +70,9 @@ class Settings(private val kv: Kv) {
         get() = try { Json.obj(notifiedJson ?: "{}").mapNotNull { (k, v) -> (v as? Number)?.let { k to it.toLong() } }.toMap() } catch (e: Exception) { emptyMap() }
         set(v) { notifiedJson = Json.write(v) }
 
-    fun status(): Status? = statusJson?.let { try { Status.parse(it) } catch (e: Exception) { null } }
+    fun status(): Status? = statusJson?.let { t -> parsedStatus?.takeIf { it.first == t }?.second ?: (try { Status.parse(t) } catch (e: Exception) { null }).also { parsedStatus = t to it } }
+    // 1.3: the saved status is parsed once and kept until it changes (the app read it again on every change it heard about)
+    @Volatile private var parsedStatus: Pair<String, Status?>? = null
 
     /** a fresh status from the agent */
     fun answered(text: String, s: Status, now: Long) {

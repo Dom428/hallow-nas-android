@@ -1,4 +1,8 @@
-HALLOW NAS FOR ANDROID 1.2 - your NAS on your phone, from the Hallow NAS agent on the NAS itself
+HALLOW NAS FOR ANDROID 1.3 - your NAS on your phone, from the Hallow NAS agent on the NAS itself
+
+NEW IN 1.3
+- Faster: Android prepares the app's code when it installs or updates it, the Graphs page works its numbers and words out once per
+  answer from your NAS instead of on every redraw, and the saved status is read once per change.
 
 NEW IN 1.2 (needs Hallow Hub for Android 1.3 on the phone)
 - Tells you when an update is ready: a popup on the main tabs with Update (opens Hallow Hub and starts the update) and Later (a day).
@@ -26,7 +30,7 @@ NEEDS
 
 HOW TO INSTALL
 1. Install it from Hallow Hub on the phone (Hallow Remote on your PC publishes it in Hub's app catalog), or copy
-   HallowNAS-1.2.apk onto the phone and open it.
+   HallowNAS-1.3.apk onto the phone and open it.
 2. Open Hallow NAS and unlock it.
 3. In Hallow NAS on your PC, open the phone access - it shows an 8-digit pairing code for 10 minutes (or read it in the agent's
    log: docker logs hallow-nas-agent).

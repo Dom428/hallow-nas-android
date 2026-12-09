@@ -109,7 +109,8 @@ const val UPDATE_AGENT = "Update the agent from the Hallow NAS PC app (Phone acc
 
 // ------------------------------------------------------------------ a line chart
 /** one line: its values (null = a gap), colour, and dashed (the second line of a chart, so the two differ by more than colour) */
-data class ChartLine(val values: List<Double?>, val color: Color, val dashed: Boolean = false)
+// 1.3: [segments] worked out once with the page (GraphsPage13.kt), not on every draw
+data class ChartLine(val values: List<Double?>, val color: Color, val dashed: Boolean = false, val segments: List<List<Pair<Int, Double>>>? = null)
 
 /** the line colour that reads on the panel in both looks (the orange as text in light: 3:1 and more on white) */
 @Composable fun chartColor(): Color = if (P.dark) P.accent else P.accentText
@@ -133,7 +134,7 @@ data class ChartLine(val values: List<Double?>, val color: Color, val dashed: Bo
                 fun x(i: Int) = if (n == 1) w / 2 else w * i / (n - 1)
                 fun y(v: Double) = (h - (v / top).coerceIn(0.0, 1.0) * h).toFloat()
                 val stroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = if (l.dashed) PathEffect.dashPathEffect(floatArrayOf(10f, 7f)) else null)
-                for (seg in Graph.segments(l.values)) {
+                for (seg in l.segments ?: Graph.segments(l.values)) {
                     if (seg.size == 1) { drawCircle(l.color, radius = 2.4.dp.toPx(), center = Offset(x(seg[0].first), y(seg[0].second))); continue }
                     val p = Path()
                     seg.forEachIndexed { k, (i, v) -> if (k == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v)) }
