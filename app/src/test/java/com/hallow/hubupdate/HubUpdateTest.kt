@@ -143,17 +143,29 @@ class HubUpdateTest {
         assertEquals("content://com.hallow.hub.updates/app/com.hallow.test", HubUpdate.uri("com.hallow.test"))
         assertEquals("com.hallow.hub.action.SHOW_APP", HubUpdate.ACTION_SHOW_APP)
         assertEquals("package", HubUpdate.EXTRA_PACKAGE)
-        assertEquals(6 * hour, HubUpdate.CHECK_EVERY_MS)
+        assertEquals(15 * 60_000L, HubUpdate.CHECK_EVERY_MS)
+        assertEquals(hour, HubUpdate.REFRESH_AFTER_MS)
         assertEquals("Tell me when an update is ready", HubUpdate.SETTING)
     }
 
-    @Test fun checksAtMostEverySixHours() {
+    /** version 2: Hub's list over an hour old - ask Hub to check the PC, then ask Hub again a minute later, at most 3 times in a row */
+    @Test fun asksAgainSoonAfterAskingHubToCheck() {
+        assertTrue(HubUpdate.stale(HubAnswer.Found(HubUpdate.latest(row(9, at = now - 2 * hour))!!), now))
+        assertTrue(!HubUpdate.stale(HubAnswer.Found(HubUpdate.latest(row(9, at = now - 10 * 60_000L))!!), now))
+        assertTrue(!HubUpdate.stale(HubAnswer.NoHub, now))
+        assertEquals(60_000L, HubUpdate.nextWait(true, 0))
+        assertEquals(60_000L, HubUpdate.nextWait(true, 2))
+        assertEquals(15 * 60_000L, HubUpdate.nextWait(true, 3))
+        assertEquals(15 * 60_000L, HubUpdate.nextWait(false, 0))
+    }
+
+    @Test fun checksAtMostEveryFifteenMinutes() {
         assertEquals(0L, HubUpdates.due(now))   // nothing asked yet in this process: now
     }
 
     /** this app's copy of the shared files is Hub's reference copy (when Hallow Hub for Android's repo is next to this one) */
     @Test fun sameAsHubsReferenceCopy() {
-        assertEquals(1, HubUpdate.VERSION)
+        assertEquals(2, HubUpdate.VERSION)
         val mine = File("src/main/java/com/hallow/hubupdate/HubUpdate.kt")
         assertTrue("run from the app module", mine.isFile)
         val hub = File("../../HallowHubAndroid/app/src/main/java/com/hallow/hubupdate/HubUpdate.kt")

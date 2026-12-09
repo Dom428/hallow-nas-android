@@ -1,10 +1,11 @@
-// Hallow Hub update popup - SHARED FILE, version 1 (HubUpdate.VERSION). The same file is in every Hallow phone app, always at
+// Hallow Hub update popup - SHARED FILE, version 2 (HubUpdate.VERSION). The same file is in every Hallow phone app, always at
 // app/src/main/java/com/hallow/hubupdate/HubUpdate.kt; Hallow Hub for Android keeps the reference copy. Never change it in one app only:
 // change Hub's copy, bump VERSION, and copy it into every app - each app's HubUpdateTest checks its copy is Hub's, byte for byte.
 //
-// When the app opens (and at most every 6 hours while it stays open) it asks Hallow Hub - only the real one: the package com.hallow.hub,
+// When the app opens or comes back to the front (at most every 15 minutes) it asks Hallow Hub - only the real one: the package com.hallow.hub,
 // signed with Hallow Hub's certificate, whose provider content://com.hallow.hub.updates belongs to that package - for the newest version
-// of this app on your PC. Newer: a calm bottom sheet, "<App> <version> is ready", the notes, Update (opens Hub on this app, which starts
+// of this app on your PC. When Hub's list is over an hour old it asks Hub to check the PC, then asks Hub again a minute later (up to
+// three times) so a new version shows on this open, not the next one (version 2). Newer: a calm bottom sheet, "<App> <version> is ready", the notes, Update (opens Hub on this app, which starts
 // the update - Android still asks when it needs to) and Later (24 hours; a newer version shows again). Below Hub's minimum: "This version
 // is too old to work with your PC apps", and Later lasts an hour at most. No Hub, something else calling itself com.hallow.hub, or Hub 1.2
 // and older (no provider): nothing shows and nothing breaks. "Tell me when an update is ready" off in the app's Settings: nothing shows.
@@ -66,7 +67,7 @@ import kotlinx.coroutines.withContext
 
 object HubUpdate {
     /** this file's version - every app's copy must be the same as Hub's */
-    const val VERSION = 1
+    const val VERSION = 2
     const val HUB = "com.hallow.hub"
     const val HUB_ACTIVITY = "com.hallow.hub.MainActivity"
     const val AUTHORITY = "com.hallow.hub.updates"
@@ -80,7 +81,13 @@ object HubUpdate {
     const val COL_MIN = "minSupportedVersionCode"
     const val COL_NOTES = "notes"
     const val COL_AT = "checkedAt"
-    const val CHECK_EVERY_MS = 6 * 3_600_000L
+    /** ask Hub (a quick question on the phone) at most this often while the app comes to the front */
+    const val CHECK_EVERY_MS = 15 * 60_000L
+    /** Hub's list older than this: ask Hub to check the PC */
+    const val REFRESH_AFTER_MS = 3_600_000L
+    /** after asking Hub to check the PC: ask Hub again this soon, this many times */
+    const val RECHECK_MS = 60_000L
+    const val RECHECKS = 3
     const val SNOOZE_MS = 24 * 3_600_000L
     const val TOO_OLD_SNOOZE_MS = 3_600_000L
     const val NOTES_MAX = 200
@@ -128,6 +135,12 @@ object HubUpdate {
         if (snoozed(state, l.versionCode, tooOld, now)) return null
         return Offer(if (tooOld) OfferKind.TOO_OLD else OfferKind.READY, l)
     }
+
+    /** Hub answered with a list over an hour old: ask it to check the PC */
+    fun stale(a: HubAnswer, now: Long): Boolean = a is HubAnswer.Found && now - a.latest.checkedAt > REFRESH_AFTER_MS
+
+    /** how long until the next question to Hub: a minute after asking it to check the PC (up to 3 times in a row), else 15 minutes */
+    fun nextWait(refreshAsked: Boolean, rechecksDone: Int): Long = if (refreshAsked && rechecksDone < RECHECKS) RECHECK_MS else CHECK_EVERY_MS
 
     /** Later: this version for 24 hours (too old: 1 hour); a newer version isn't covered */
     fun later(offer: Offer, state: HubUpdateState, now: Long): HubUpdateState =
@@ -228,6 +241,8 @@ object HubUpdates {
     /** the switch as Compose state (Settings shows it) */
     var notifyOn by mutableStateOf(true)
     @Volatile private var lastAsk = 0L
+    @Volatile private var nextAsk = 0L
+    @Volatile private var rechecks = 0
 
     fun load(ctx: Context): HubUpdateState = try {
         HubUpdateState.parse(ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("state", null))
@@ -245,15 +260,20 @@ object HubUpdates {
     fun ownCode(ctx: Context): Long = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode } catch (e: Exception) { Long.MAX_VALUE }
 
     /** ms until the next check is due (0 = now) */
-    fun due(now: Long): Long = if (lastAsk <= 0 || now < lastAsk) 0 else (lastAsk + HubUpdate.CHECK_EVERY_MS - now).coerceAtLeast(0)
+    fun due(now: Long): Long = if (lastAsk <= 0 || now < lastAsk) 0 else (nextAsk - now).coerceAtLeast(0)
 
-    /** asks Hub now (call off the main thread) and returns the popup to show; asks Hub to check the PCs when its list is over 6 hours old */
+    /** asks Hub now (call off the main thread) and returns the popup to show; asks Hub to check the PCs when its list is over an hour old,
+     *  then asks again a minute later (up to [HubUpdate.RECHECKS] times) so the answer arrives while the app is still open */
     fun check(ctx: Context, src: HubSource = AndroidHubSource(ctx), now: Long = System.currentTimeMillis()): Offer? {
-        lastAsk = now
+        lastAsk = now; nextAsk = now + HubUpdate.CHECK_EVERY_MS
         val state = load(ctx); notifyOn = state.notify
         if (!state.notify) return null
         val a = HubUpdate.ask(src, ctx.packageName)
-        if (a is HubAnswer.Found && now - a.latest.checkedAt > HubUpdate.CHECK_EVERY_MS) try { src.refresh() } catch (_: Exception) { }
+        val stale = HubUpdate.stale(a, now)
+        if (stale) try { src.refresh() } catch (_: Exception) { }
+        val wait = HubUpdate.nextWait(stale, rechecks)
+        rechecks = if (stale && wait == HubUpdate.RECHECK_MS) rechecks + 1 else 0
+        nextAsk = now + wait
         return HubUpdate.decide(ownCode(ctx), a, state, now)
     }
 
@@ -278,7 +298,7 @@ data class HubUpdateLook(
 )
 
 /**
- * put this last inside the app's main screen (in a Box that fills it). It checks when the app comes to the front (at most every 6 hours)
+ * put this last inside the app's main screen (in a Box that fills it). It checks when the app comes to the front (at most every 15 minutes)
  * and shows the sheet only while [allowed] - the app's main screen, never a call, lock-screen, autofill or compose/send surface.
  */
 @Composable
