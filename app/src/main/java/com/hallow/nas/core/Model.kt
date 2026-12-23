@@ -11,7 +11,10 @@ data class Volume(val name: String, val usedBytes: Long, val totalBytes: Long,
 data class Drive(val name: String, val model: String?, val temp: Double?, val health: String)
 data class Container(val name: String, val image: String, val state: String, val health: String?, val startedAt: String?, val hallow: Boolean, val updateAvailable: Boolean?,
                      /** agent 1.0 extras: the agent itself or in its protected list (never stopped, restarted or updated from the phone); an earlier image kept */
-                     val protected: Boolean = false, val canRollback: Boolean? = null) {
+                     val protected: Boolean = false, val canRollback: Boolean? = null,
+                     /** 1.5 (sent by agents 1.0 and 1.1 beyond the contract): how it last stopped - its exit code and whether it ran out of memory -, the agent
+                      *  itself, and its compose project (searched too) */
+                     val exitCode: Int? = null, val oomKilled: Boolean = false, val self: Boolean = false, val project: String? = null) {
     val running: Boolean get() = state.equals("running", true)
 }
 data class Service(val id: String, val version: String?, val latest: String?, val healthy: Boolean?, val label: String? = null) {
@@ -49,7 +52,8 @@ data class Status(
                 m.objs("volumes").map { Volume(it.str("name") ?: "", it.num("usedBytes")?.toLong() ?: 0, it.num("totalBytes")?.toLong() ?: 0, time(it["fullAt"]), it.num("growthBytesPerDay")?.toLong()) },
                 m.objs("drives").map { Drive(it.str("name") ?: "", it.str("model"), it.num("temp"), it.str("health") ?: "unknown") },
                 m.objs("containers").map { Container(it.str("name") ?: "", it.str("image") ?: "", it.str("state") ?: "unknown", it.str("health"), timeText(it["startedAt"]),
-                    it.bool("hallow"), (it["updateAvailable"] as? Boolean), it.bool("protected"), it["canRollback"] as? Boolean) },
+                    it.bool("hallow"), (it["updateAvailable"] as? Boolean), it.bool("protected"), it["canRollback"] as? Boolean,
+                    it.int("exitCode"), it.bool("oomKilled"), it.bool("self"), it.str("composeProject")) },
                 m.objs("services").map { Service(it.str("id") ?: "", it.str("version"), it.str("latest"), it["healthy"] as? Boolean, it.str("name")) },
                 m.objs("backups").map { Backup(it.str("kind") ?: "", time(it["lastWrite"]), it.num("sizeBytes")?.toLong()) },
                 alerts(m.objs("alerts")),

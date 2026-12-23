@@ -4,6 +4,8 @@
 // 1.1 (agent 1.1): Graphs, Storage (trends and the warning threshold), the alerts centre (acknowledge, mute) and a container's live log
 // (polled every 4 s only while that screen is shown and the app is in front) - MainActivity11.kt.
 // 1.2: the "update ready" popup from Hallow Hub (com/hallow/hubupdate/HubUpdate.kt), only on the unlocked main tabs - ui/Update12.kt.
+// 1.5: the Containers tab's search and filters, only the actions your NAS will take, the alerts centre's 7 / 30 days, and Forget this NAS also
+// removes this phone from your NAS - core/Containers15.kt.
 package com.hallow.nas
 
 import android.content.Intent
@@ -27,6 +29,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.hallow.nas.core.Actions
+import com.hallow.nas.core.Forget
+import com.hallow.nas.core.Unpair
+import com.hallow.nas.core.removeSelf
 import com.hallow.nas.core.Address
 import com.hallow.nas.core.NotPaired
 import com.hallow.nas.core.Pairing
@@ -45,6 +50,7 @@ import com.hallow.nas.ui.BackupsScreen
 import com.hallow.nas.ui.ContainerScreen
 import com.hallow.nas.ui.ContainersScreen
 import com.hallow.nas.ui.Detail
+import com.hallow.nas.ui.FindView
 import com.hallow.nas.ui.HallowTheme
 import com.hallow.nas.ui.LockScreen
 import com.hallow.nas.ui.Main
@@ -87,6 +93,9 @@ class MainActivity : FragmentActivity() {
     internal var centre by mutableStateOf(CentreView())
     internal var logs by mutableStateOf<LogView?>(null)
     internal var choice by mutableStateOf<Choice?>(null)
+    // 1.5: the Containers tab's search and filter (kept while the app is open)
+    internal var find by mutableStateOf(FindView())
+    private var forgetting = false
     internal var centreAt = 0L
     @Volatile internal var logsDue = 0L
     private var lockError by mutableStateOf<String?>(null)
@@ -151,9 +160,9 @@ class MainActivity : FragmentActivity() {
                     Shell(tab, m.server, link, { tab = it; if (it != "settings") addrError = null; if (it == "alerts") loadCentre() }, toast, badge = status?.attention?.size ?: 0, ask = ask, onAskDone = { ask = null },
                         overlay = choice?.let { c -> { ChoiceSheet(c) { choice = null } } }) {
                         when (tab) {
-                            "containers" -> ContainersScreen(m, { openDetail(it) }, { refresh() })
+                            "containers" -> ContainersScreen(m, { openDetail(it) }, { refresh() }, find, { find = it })
                             "alerts" -> if (status?.can("alerts-centre") == true) AlertsCentreScreen(m, centre.copy(reach = settings.reach), settings.notify, !Notices.canPost(this),
-                                    onRetry = { refresh(); loadCentre() }, onSettings = { allowNotifications() }, onAlert = { alertChoice(it) }, onAckAll = { askAckAll() }, onUnmute = { unmute(it.target) })
+                                    onRetry = { refresh(); loadCentre() }, onSettings = { allowNotifications() }, onAlert = { alertChoice(it) }, onAckAll = { askAckAll() }, onUnmute = { unmute(it.target) }, onDays = { centre = centre.copy(days = it); loadCentre() })
                                 else AlertsScreen(m, settings.notify, !Notices.canPost(this), { refresh() }, { allowNotifications() }, old = status?.needsAgentUpdate == true, reach = settings.reach)
                             "backups" -> BackupsScreen(m) { refresh() }
                             "settings" -> SettingsScreen(SettingsView(home, tunnel, answered(), settings.deviceName ?: "", settings.pairedAt, settings.notify, settings.notifyInfo,
@@ -264,11 +273,22 @@ class MainActivity : FragmentActivity() {
     private fun stripScheme(u: String) = u.removePrefix("https://").removePrefix("http://")
 
     private fun askForget() {
-        ask = Ask("Forget this NAS?", "This phone's key for your NAS, its addresses and everything it learned are removed from this phone. Remove it in Hallow NAS on your PC too. Your NAS itself isn't touched.",
-            "Forget", danger = true) {
-            Work.cancel(applicationContext); Notices.clear(applicationContext)
-            KeystoreSigner.deleteAll(); settings.forget()
-            status = null; detail = null; pair = PairForm(name = Build.MODEL ?: ""); screen = Screen.PAIR
+        ask = Ask(Forget.QUESTION, Forget.DETAIL, "Forget", danger = true) {
+            if (!forgetting) {
+                forgetting = true; toast = "Removing this phone from your NAS..."
+                // 1.5: first ask your NAS to remove this phone (signed with its own key, so before the key is deleted); forgotten here either way
+                thread {
+                    val id = settings.deviceId
+                    val r = try { id?.let { Nas.client(applicationContext)?.removeSelf(it) } ?: Unpair.NOT_REACHED } catch (e: Exception) { Unpair.NOT_REACHED }
+                    runOnUiThread {
+                        forgetting = false; toast = null
+                        Work.cancel(applicationContext); Notices.clear(applicationContext)
+                        KeystoreSigner.deleteAll(); settings.forget()
+                        status = null; detail = null; find = FindView()
+                        pair = PairForm(name = Build.MODEL ?: "", note = Forget.words(r), noteOk = r == Unpair.REMOVED || r == Unpair.ALREADY_GONE); screen = Screen.PAIR
+                    }
+                }
+            }
         }
     }
 

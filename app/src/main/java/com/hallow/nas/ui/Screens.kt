@@ -38,9 +38,14 @@ import com.hallow.nas.core.Alert
 import com.hallow.nas.core.Container
 import com.hallow.nas.core.Format
 import com.hallow.nas.core.Status
+import com.hallow.nas.core.Allowed
+import com.hallow.nas.core.Find
+import com.hallow.nas.core.StopWords
 
 // ------------------------------------------------------------------ pairing
-data class PairForm(val home: String = "", val tunnel: String = "", val name: String = "", val code: String = "", val error: String? = null, val busy: Boolean = false, val again: Boolean = false)
+data class PairForm(val home: String = "", val tunnel: String = "", val name: String = "", val code: String = "", val error: String? = null, val busy: Boolean = false, val again: Boolean = false,
+                    /** 1.5: what forgetting the NAS came to (shown at the top) */
+                    val note: String? = null, val noteOk: Boolean = true)
 
 @Composable
 fun PairScreen(f: PairForm, onChange: (PairForm) -> Unit, onPair: () -> Unit, onCancel: (() -> Unit)? = null) =
@@ -55,6 +60,7 @@ fun PairScreen(f: PairForm, onChange: (PairForm) -> Unit, onPair: () -> Unit, on
                 }
                 Spacer(Modifier.height(4.dp))
             }
+            if (f.note != null) Card { Row(verticalAlignment = Alignment.Top) { FaIcon(if (f.noteOk) "circle-check" else "triangle-exclamation", if (f.noteOk) P.good else P.warn, 15.dp, Modifier.padding(top = 2.dp)); Spacer(Modifier.width(10.dp)); Body(f.note, Modifier.weight(1f)) } }   // 1.5
             Title("Pair with your NAS", size = 22)
             MutedText("Open Hallow NAS on your PC - its phone access shows an 8-digit pairing code for 10 minutes (or read it in the agent's log: docker logs hallow-nas-agent).", size = 13)
             Section("Address", top = 4, icon = "link")
@@ -200,20 +206,42 @@ fun OverviewScreen(m: Main, onRetry: () -> Unit = {}, onRepair: () -> Unit = {},
     }
 }
 
+/** 1.5: the Containers tab's search and filter */
+data class FindView(val filter: String = Find.ALL, val query: String = "")
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ContainersScreen(m: Main, onOpen: (String) -> Unit, onRetry: () -> Unit = {}) = Page {
+fun ContainersScreen(m: Main, onOpen: (String) -> Unit, onRetry: () -> Unit = {}, find: FindView = FindView(), onFind: (FindView) -> Unit = {}) = Page {
     val s = m.status
     if (s == null) { Headline(m, onRetry, {}); return@Page }
-    val updates = s.containers.count { it.updateAvailable == true }
-    MutedText("${s.containers.size} containers · ${s.containers.count { it.running }} running" + (if (updates > 0) " · $updates with an update" else ""), size = 13)
-    if (s.containers.isEmpty()) Off("Your NAS didn't list any containers")
-    val (hallow, other) = s.containers.partition { it.hallow }
-    for ((label, list) in listOf("Hallow" to hallow, "Other containers" to other)) {
-        if (list.isEmpty()) continue
+    val all = s.containers
+    val updates = all.count { it.updateAvailable == true }
+    MutedText("${all.size} containers · ${all.count { it.running }} running" + (if (updates > 0) " · $updates with an update" else ""), size = 13)
+    if (all.isEmpty()) { Off("Your NAS didn't list any containers"); return@Page }
+    // 1.5: search (from 6 containers) and the quiet filters with their counts
+    if (all.size >= Find.SEARCH_FROM) Field(find.query, { onFind(find.copy(query = it)) }, "Search by name or image", imeSearch = {})
+    val counts = Find.counts(all)
+    if (all.size >= 2) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((id, label) in Find.shown(counts, find.filter)) Pill(if (id == Find.ALL) label else "$label ${counts[id] ?: 0}", find.filter == id) { onFind(find.copy(filter = id)) }
+    }
+    val list = Find.apply(all, find.filter, find.query)
+    if (list.size != all.size) Row(verticalAlignment = Alignment.CenterVertically) {
+        MutedText(Find.summary(list.size, all.size, find.filter, find.query), Modifier.weight(1f), size = 13)
+        Ghost("Show all", { onFind(FindView()) }, icon = "xmark", color = P.accentText)
+    }
+    if (list.isEmpty()) return@Page
+    val (hallow, other) = list.partition { it.hallow }
+    for ((label, part) in listOf("Hallow" to hallow, "Other containers" to other)) {
+        if (part.isEmpty()) continue
         Section(label, top = 8, icon = "box-open")
         Card {
-            for (c in list) ListRow("box-open", c.name, c.image + (if (c.updateAvailable == true) "\nUpdate available" else ""), onClick = { onOpen(c.name) },
-                tint = if (c.running) P.soft else P.muted) { stateBadge(c) }
+            for (c in part) ListRow("box-open", c.name, listOfNotNull(c.image, if (c.updateAvailable == true) "Update available" else null, StopWords.short(c)).joinToString("\n"),
+                onClick = { onOpen(c.name) }, tint = if (c.running) P.soft else P.muted) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (c.protected || c.self) { FaIcon("lock", P.muted, 12.dp, desc = "Protected"); Spacer(Modifier.width(6.dp)) }
+                    stateBadge(c)
+                }
+            }
         }
     }
 }
@@ -240,6 +268,8 @@ fun ContainerScreen(d: Detail, now: Long, onAction: (String) -> Unit, onLogs: ()
             false -> MutedText("Its image is up to date", Modifier.padding(top = 4.dp))
             null -> {}
         }
+        // 1.5: why it isn't running, from its exit code and the out-of-memory flag the agent sends
+        StopWords.of(c)?.let { MutedText(it, Modifier.padding(top = 6.dp), color = if (StopWords.short(c) != null) P.warn else P.muted) }
     }
     if (d.message != null) Card(alert = d.refused) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,21 +277,17 @@ fun ContainerScreen(d: Detail, now: Long, onAction: (String) -> Unit, onLogs: ()
         }
     }
     Section("Actions", top = 8, icon = "power-off")
-    if (c.protected || d.readOnly) Row(verticalAlignment = Alignment.CenterVertically) {
-        FaIcon("shield-halved", P.muted, 13.dp); Spacer(Modifier.width(8.dp))
-        MutedText(if (c.protected) "Protected - your NAS won't stop, restart or update it from the phone (it says why if you try)."
-            else "Your NAS's agent is read-only - it will say no to these until actions are allowed in its settings.", Modifier.weight(1f))
-    }
-    if (c.updateAvailable == true) AccentButton(if (d.busy == "update") "Updating..." else "Update", { onAction("update") }, Modifier.fillMaxWidth(), enabled = d.busy == null, icon = "download")
+    // 1.5: only what your NAS will do - the rest isn't offered, with one line on why
+    val acts = Allowed.actions(c, d.readOnly)
+    Allowed.why(c, d.readOnly)?.let { why -> Row(verticalAlignment = Alignment.Top) {
+        FaIcon(if (c.protected || c.self) "lock" else "shield-halved", P.muted, 13.dp, Modifier.padding(top = 2.dp)); Spacer(Modifier.width(8.dp))
+        MutedText(why, Modifier.weight(1f))
+    } }
+    val main = Allowed.canUpdate(c, d.readOnly)
+    if (main) AccentButton(if (d.busy == "update") "Updating..." else "Update", { onAction("update") }, Modifier.fillMaxWidth(), enabled = d.busy == null, icon = "download")
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val acts = buildList {
-            add("restart")
-            add(if (c.running) "stop" else "start")
-            add("check-update")
-            if (c.updateAvailable != true) add("update")
-            if (c.canRollback != false) add("rollback")
-        }
         for (a in acts) {
+            if (main && a == "update") continue
             val icon = when (a) { "restart" -> "rotate"; "stop" -> "circle-stop"; "start" -> "circle-play"; "check-update" -> "magnifying-glass"; "update" -> "download"; else -> "rotate-left" }
             SoftButton(if (d.busy == a) "Working..." else Actions.label(a), { onAction(a) }, icon = icon, enabled = d.busy == null)
         }

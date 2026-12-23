@@ -88,6 +88,8 @@ class AgentCrossTest {
         assertEquals(setOf("cloudflared", "hallow-places", "media"), st.containers.map { it.name }.toSet())
         assertTrue(st.containers.single { it.name == "cloudflared" }.protected)
         assertTrue(st.containers.single { it.name == "hallow-places" }.hallow)
+        // 1.5: the exit code and out-of-memory flag the agent sends beyond the contract
+        assertTrue(st.containers.all { it.exitCode == 0 && !it.oomKilled })
         assertEquals(true, st.services.single().healthy)
         val s = Settings(MemoryKv()); s.deviceId = device; s.home = base
         s.answered(text, st, 5L)
@@ -231,5 +233,19 @@ class AgentCrossTest {
         assertEquals(first.size + 1, merged.size); assertEquals("made-up line, newer", merged.last().text)
         assertEquals(1, LogTail.search(merged, "MADE-UP").size)
         assertEquals(400, client().call("GET", "/api/containers/media/logs?since=yesterday").code)
+    }
+
+    // 1.5: Forget this NAS - a second phone can't remove the first, removes itself, and then isn't known any more
+    @Test fun z_forgetRemovesOnlyThisPhone() {
+        paired()
+        val code2 = cmd("code").str("code")!!
+        val key2 = SoftSigner()
+        val p2 = Pairing.pair(listOf(base), code2, "Second test phone", key2)
+        val other = AgentClient(listOf(base), p2.deviceId, key2)
+        assertEquals(Unpair.REFUSED, other.removeSelf(device!!))
+        assertEquals(Unpair.REMOVED, other.removeSelf(p2.deviceId))
+        assertThrows(NotPaired::class.java) { other.status() }
+        assertEquals(Unpair.ALREADY_GONE, other.removeSelf(p2.deviceId))
+        assertTrue(client().status().containers.isNotEmpty())   // the first phone is still paired
     }
 }

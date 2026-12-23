@@ -125,13 +125,15 @@ internal fun MainActivity.loadCentre() {
     if (status?.can("alerts-centre") != true) return
     centreAt = System.currentTimeMillis()
     centre = centre.copy(busy = true, error = null)
-    work({ it.alertsCentre(7) }) { c, err -> centre = centre.copy(centre = c ?: centre.centre, busy = false, error = err) }
+    val days = centre.days
+    work({ it.alertsCentre(days) }) { c, err -> if (centre.days == days) centre = centre.copy(centre = c ?: centre.centre, busy = false, error = err) }
 }
 
 /** acknowledge / mute / unmute: then the centre and the status again (the badge, Hallow Hub's line) */
 private fun MainActivity.change(done: String, call: (AgentClient) -> Unit) {
     centre = centre.copy(working = true, error = null)
-    work({ call(it); it.alertsCentre(7) }) { c, err ->
+    val days = centre.days
+    work({ call(it); it.alertsCentre(days) }) { c, err ->
         centre = centre.copy(centre = c ?: centre.centre, working = false, error = err)
         if (err == null) { show(done); refresh() }
     }

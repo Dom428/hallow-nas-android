@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.hallow.nas.core.Centre
+import com.hallow.nas.core.CentreDays
 import com.hallow.nas.core.Format
 import com.hallow.nas.core.Format11
 import com.hallow.nas.core.MuteRule
@@ -30,14 +31,16 @@ import com.hallow.nas.core.Reach
 import com.hallow.nas.core.Reachability
 
 /** [centre] null until the first answer; [reach] this phone's own unreachable state and history */
-data class CentreView(val centre: Centre? = null, val busy: Boolean = false, val error: String? = null, val reach: Reach = Reach(), val working: Boolean = false)
+data class CentreView(val centre: Centre? = null, val busy: Boolean = false, val error: String? = null, val reach: Reach = Reach(), val working: Boolean = false,
+                      /** 1.5: the history shown - the last 7 or 30 days */
+                      val days: Int = 7)
 
 private fun levelColorOf(level: String, p: Palette) = when (level) { "info" -> p.blue; "warning" -> p.warn; else -> p.bad }
 private fun levelIcon(level: String) = when (level) { "info" -> "circle-info"; "warning" -> "triangle-exclamation"; else -> "circle-exclamation" }
 
 @Composable
 fun AlertsCentreScreen(m: Main, v: CentreView, notifyOn: Boolean, notifyBlocked: Boolean, onRetry: () -> Unit, onSettings: () -> Unit,
-                       onAlert: (Occurrence) -> Unit, onAckAll: () -> Unit, onUnmute: (MuteRule) -> Unit) = Page {
+                       onAlert: (Occurrence) -> Unit, onAckAll: () -> Unit, onUnmute: (MuteRule) -> Unit, onDays: (Int) -> Unit = {}) = Page {
     if (notifyBlocked && notifyOn) Card(alert = true) {
         Row(verticalAlignment = Alignment.CenterVertically) { FaIcon("bell-slash", P.warn, 15.dp); Spacer(Modifier.width(10.dp)); Body("Notifications are off for Hallow NAS in Android's settings", Modifier.weight(1f)) }
         Ghost("Allow notifications", onSettings, color = P.accentText)
@@ -78,9 +81,10 @@ fun AlertsCentreScreen(m: Main, v: CentreView, notifyOn: Boolean, notifyBlocked:
     }
 
     val past = c.history.filter { !it.open }
-    Section("The last 7 days", icon = "clock-rotate-left")
-    if (past.isEmpty()) Off("Nothing cleared in the last 7 days")
-    else Card { for (o in past.take(50)) OccurrenceRow(o, c, m.now, onClick = null) }
+    Section("The last ${v.days} days", icon = "clock-rotate-left")
+    Toggle(CentreDays.CHOICES, v.days.toString(), { onDays(CentreDays.of(it)) })   // 1.5
+    if (past.isEmpty()) Off(if (v.busy) "Loading..." else "Nothing cleared in the last ${v.days} days")
+    else Card { for (o in past.take(CentreDays.shownMax(v.days))) OccurrenceRow(o, c, m.now, onClick = null) }
     LocalReachHistory(v.reach, m.now)
     MutedText(if (notifyOn) "New alerts come as notifications (\"NAS alerts\") - checked about every 30 minutes, and at once while the app is open." else "Notifications are off (Settings).", size = 12)
 }

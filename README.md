@@ -4,6 +4,22 @@ Your NAS on your phone: its health, its Docker containers and their alerts, from
 (`C:\Users\<you>\HallowNAS\agent`, installed by Hallow NAS 1.1 on the PC). Kotlin / Jetpack Compose, the Hallow modern look,
 no Google Play services, no analytics.
 
+## What's new in 1.5
+Works with the Hallow NAS agent 1.0 and 1.1 as they are - nothing changes on your NAS or in the PC app.
+- **Find a container**: a search box (from 6 containers; name, image or compose project, any case, every word) and quiet filters with
+  their counts - All, Running, Stopped, Needs a look (unhealthy, restarting, out of memory or stopped with an error), Updates. A filter
+  with nothing in it shows only while it's chosen; "2 of 9 containers" / "No containers match ..." with **Show all**. Kept while the app is open.
+- **Only the actions your NAS will take**: the agent itself, its protected list and a read-only agent only offer *Check for an update*;
+  the Hallow services don't offer Update / Roll back (they update from Hallow NAS on the PC). One line says why, instead of asking first
+  and then being refused. Protected containers have a lock in the list.
+- **Why it stopped**: "It ran out of memory and was stopped (exit code 137)", "It stopped with an error (exit code 1)", "It finished
+  normally" - from the exit code and out-of-memory flag the agent already sends (`exitCode`, `oomKilled`); the list shows "Exit code 1" /
+  "Out of memory" under a container that stopped badly.
+- **Alerts: the last 7 or 30 days** (`/api/alerts?days=30`; the agent keeps 30).
+- **Forget this NAS also removes this phone from your NAS** (`POST /api/devices/<this phone's id>/revoke`, signed with its own key - a
+  phone can only remove itself). If your NAS can't be reached or says no, the phone is forgotten here anyway and the pairing screen says
+  to remove it in Hallow NAS on your PC.
+
 ## What's new in 1.4
 - Update notes arrive sooner: when Hallow Hub's list is out of date, the app asks Hub to check your PC and looks again a minute later, so "Hallow NAS 1.4 is ready" shows while the app is still open, not the next time. It also asks Hub again whenever you come back to the app after 15 minutes. (shared file `com/hallow/hubupdate/HubUpdate.kt`, version 2: asks Hub every 15 minutes at most, asks it to check the PC when its list is over an hour old, then asks again after 1 minute, up to 3 times.)
 
@@ -88,6 +104,8 @@ stay in `%USERPROFILE%\Android\keys`, never in the repo. Copy `app\build\outputs
   (acknowledge, mute a kind, a muted alert raised while muted, acknowledge all, unmute, bad targets refused) and the log's `since`.
 - `AlertBookTest`, `HubStatusTest`, `HubStatusManifestTest`, `IconsTest`, `RegexSafetyTest`.
 - 1.1: `History11Test`, `Storage11Test`, `Alerts11Test`, `Reach11Test`, `Logs11Test`, `HubStatus11Test`.
+- 1.5: `Containers15Test` (search, filters, allowed actions, why it stopped, 7 / 30 days, Forget against a made-up agent), `AgentCrossTest` (the
+  real agent: exit codes in the status; a second phone can't remove the first, removes itself, then isn't known) and `Screens15SnapshotTest`.
 - Paparazzi snapshots of every screen, dark and light, phone and small phone, and both at 1.3x text (`Screens11SnapshotTest` and
   `Tall11SnapshotTest` for the 1.1 screens).
 
